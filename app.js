@@ -189,7 +189,7 @@
     const hi = hr >= 5 && hr < 12 ? 'Доброе утро' : hr >= 12 && hr < 18 ? 'Добрый день' : hr >= 18 && hr < 23 ? 'Добрый вечер' : 'Доброй ночи';
     const plan = st.reviewTotal + st.newTotal;
     view.innerHTML = bar +
-      '<div class="hello"><h1>' + hi + '</h1><p>' + (plan ? 'Сегодня в плане: ' + wordsWord(plan) : 'На сегодня всё сделано. Отличная работа!') + '</p></div>' +
+      '<div class="hello"><h1>' + hi + '</h1><p>' + (plan ? 'Сегодня в плане: ' + wordsWord(plan) : 'На сегодня всё сделано') + '</p></div>' +
       '<div class="card"><div class="stat-grid">' +
       '<div class="stat accent"><b id="n-due">' + st.reviewTotal + '</b><span>повторить сейчас</span></div>' +
       '<div class="stat"><b id="n-new">' + st.newLeft + '</b><span>новых на сегодня</span></div>' +
@@ -198,7 +198,7 @@
       '<div class="study-btns"><button class="btn primary big" data-act="study-start" data-mode="review"' + (st.reviewTotal ? '' : ' disabled') + '><span class="ic">' + I.repeat + '</span><span class="tx">Повторять слова<small>' + (st.reviewTotal ? 'готово: ' + st.reviewTotal : 'пока нечего') + '</small></span></button>' +
       '<button class="btn primary big alt" data-act="study-start" data-mode="new"' + (st.newTotal ? '' : ' disabled') + '><span class="ic">' + I.spark + '</span><span class="tx">Учить новые слова<small>' + (st.newTotal ? 'на сегодня: ' + st.newTotal : (st.newEligible ? 'лимит на сегодня выбран' : 'новых слов нет')) + '</small></span></button>' +
       (!st.newLeft && st.newEligible ? '<button class="btn big" data-act="more-new"><span class="ic">' + I.plus + '</span><span class="tx">Изучить новые слова сегодня<small>ещё можно: ' + wordsWord(st.newEligible) + '</small></span></button>' : '') +
-      (!st.reviewTotal && st.extraEligible ? '<button class="btn big" data-act="more-rev"><span class="ic">' + I.book + '</span><span class="tx">Дополнительное повторение<small>слова, которые вы помните хуже всего</small></span></button>' : '') + '</div>' +
+      (st.startedTotal ? '<button class="btn big" data-act="more-rev"' + (st.extraEligible ? '' : ' disabled') + '><span class="ic">' + I.book + '</span><span class="tx">Дополнительное повторение<small>' + (st.extraEligible ? 'слова, которые вы помните хуже всего' : 'все изучаемые слова только что повторены') + '</small></span></button>' : '') + '</div>' +
       (todo ? '' : '<p class="muted small" style="text-align:center;margin:10px 0 0">Следующие карточки появятся по расписанию. Можно добавить новые слова.</p>') +
       '</div>' +
       '<div class="card"><h3>Активность</h3><div class="muted small">Сегодня повторено: ' + todayN + (sk ? ' · дней подряд: ' + sk : '') + '</div>' +
@@ -541,7 +541,7 @@
     const st = srs.stats(scopeWords(), opts());
     if (!st.extraEligible) { toast('Сейчас нечего повторить дополнительно: все слова повторены недавно'); return; }
     const max = st.extraEligible, def = Math.min(max, 10);
-    openModal('<h2>Дополнительное повторение</h2><p class="muted small" style="margin-top:0">По расписанию повторять пока нечего. Сколько слов повторить? Берутся слова, которые вы сейчас помните хуже всего (кроме повторённых за последние 12 часов). Ответы засчитываются: «знаю» немного прибавит прочности, «не знаю» её снизит. Доступно: ' + max + '.</p>' +
+    openModal('<h2>Дополнительное повторение</h2><p class="muted small" style="margin-top:0">Когда есть свободное время, можно повторить слова раньше срока. Сколько слов повторить? Берутся слова, которые вы сейчас помните хуже всего (кроме повторённых за последние полчаса и тех, что ждут обычного повторения). Ответы засчитываются: «знаю» немного прибавит прочности, «не знаю» её снизит. Доступно: ' + max + '.</p>' +
       '<form id="mrf" autocomplete="off" novalidate><label>Количество слов<input type="number" id="mr-n" min="1" max="' + max + '" value="' + def + '" inputmode="numeric"></label>' +
       '<div class="row wrap" style="margin-bottom:8px">' + [5, 10, 20, 50].filter((n) => n < max).map((n) => '<button type="button" class="btn" data-act="mr-set" data-n="' + n + '">' + n + '</button>').join('') + '<button type="button" class="btn" data-act="mr-set" data-n="' + max + '">Все (' + max + ')</button></div>' +
       '<div class="note err" id="mr-err" hidden></div>' +
@@ -674,7 +674,7 @@
     if (!cur) {
       const pct = study.done ? Math.round((study.correct / study.done) * 100) : 0;
       body = '<div class="done"><div class="done-ic' + (study.done ? '' : ' calm') + '">' + (study.done ? I.check : I.moon) + '</div><h2>' + (study.done ? 'Занятие завершено' : 'Пока нечего повторять') + '</h2>' +
-        (study.done ? '<p class="muted" style="margin:0">' + (pct >= 90 ? 'Превосходно!' : pct >= 70 ? 'Хорошая работа!' : 'Трудные слова закрепятся — так и задумано.') + '</p><div class="done-stats"><div><b>' + study.done + '</b><span>карточек</span></div><div><b>' + pct + '%</b><span>верно</span></div></div>'
+        (study.done ? '<div class="done-stats"><div><b>' + study.done + '</b><span>карточек</span></div><div><b>' + pct + '%</b><span>верно</span></div></div>'
           : '<p class="muted">Новые карточки появятся по расписанию.</p>') +
         '<button class="btn primary big" data-act="study-close" style="margin-top:12px">Готово</button></div>';
     } else {
@@ -753,7 +753,7 @@
       '<label class="check"><input type="checkbox" id="s-auto"' + (PR().autoSpeak ? ' checked' : '') + '>Произносить слово автоматически</label>' +
       '<button class="btn" data-act="speak" data-text="Hello! This is how I pronounce English words.">' + I.speaker + 'Проверить голос</button></div>' +
       '<div class="card" id="dataCard"></div>' +
-      '<div class="card"><h3>О приложении</h3><p class="muted small" style="margin:0">English Words · версия 3.1 · <a href="privacy.html">политика конфиденциальности</a></p></div>';
+      '<div class="card"><h3>О приложении</h3><p class="muted small" style="margin:0">English Words · версия 3.4 · <a href="privacy.html">политика конфиденциальности</a></p></div>';
     $('#s-accent').value = PR().accent;
     fillVoices();
     refreshData();

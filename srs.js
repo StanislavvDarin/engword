@@ -22,7 +22,7 @@
   const DEFAULT_RETENTION = 0.9;
   const GAP = 4;
   const MASTERED_DAYS = 21; // «прочно выучено»: прочность 3 недели и больше
-  const EXTRA_REST_MS = 12 * HOUR; // в дополнительное повторение не берём слова, повторённые недавно
+  const EXTRA_REST_MS = 30 * MIN; // в дополнительное повторение не берём слова, повторённые в последние полчаса
 
   // Параметры FSRS-6 по умолчанию (обучены на миллионах реальных повторений)
   const W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];
@@ -236,7 +236,7 @@
     return arr;
   }
 
-  // Слова для дополнительного повторения: уже изучаемые, не «пора повторять», не повторённые за последние 12 часов,
+  // Слова для дополнительного повторения: уже изучаемые, не «пора повторять», не повторённые за последние полчаса,
   // начиная с тех, что помнятся хуже всего
   function extraPool(words, o) {
     const now = o.now == null ? Date.now() : o.now;
@@ -360,13 +360,15 @@
 
   function stats(words, o) {
     const q = buildQueue(words, o);
-    let total = 0, mastered = 0;
+    let total = 0, mastered = 0, startedTotal = 0;
     for (const w of words) {
       if (w.d) continue;
       total++;
-      if (isMastered(cardOf(w))) mastered++;
+      const c = cardOf(w);
+      if (isMastered(c)) mastered++;
+      if (c.s > 0) startedTotal++;
     }
-    return Object.assign({ total, mastered }, q.stats);
+    return Object.assign({ total, mastered, startedTotal }, q.stats);
   }
 
   // Прогресс по набору слов: начато — слово уже показывали; изучено — прочность 3 недели и больше

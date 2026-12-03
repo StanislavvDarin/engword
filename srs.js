@@ -1,77 +1,134 @@
-/* English Words — уровни изучения и интервалы повторения. Чистые функции, без доступа к DOM.
+/* English Words — алгоритм повторения FSRS (версия 6). Чистые функции, без доступа к DOM.
  *
- * У каждого СЛОВА один уровень изучения lv (хранится в w.f; старое поле w.b больше не используется).
- * В занятии слово показывается во всех включённых направлениях (en→ru и ru→en). Слово засчитано, только когда верно
- * отвечено в каждом направлении; направление, в котором ошиблись, повторяется в этом же занятии до «знаю».
- * Если была хоть одна ошибка — уровень не растёт.
- *
- * Уровни:
- *   0 — слово ещё не выучено (не показывалось или проходит первое обучение);
- *   1, 2, 3 — следующее повторение через 10 минут, 1 час, 6 часов;
- *   4 — через сутки, 5 — через двое суток, 6 — через трое… (каждый уровень +1 сутки),
- *   но не больше, чем «Максимальный интервал» из настроек (maxDays).
- * Уровень хранится в данных, а время следующего повторения считается из него: at (время последнего ответа) + интервал уровня.
- * Поэтому, если интервалы поменять, все слова пересчитаются сами.
- *
- * Поля карточки: lv, at (мс), intro (номер дня, когда слово показали впервые), ks (знал слово с первого взгляда),
- * miss (сколько раз подряд ответили «не знаю» в текущем круге), pend (слово нужно показать ещё раз в этом занятии).
+ * Для каждого СЛОВА хранятся (в w.f; старое поле w.b больше не используется):
+ *   s   — прочность: через сколько дней вероятность вспомнить слово упадёт до 90%;
+ *   d   — сложность слова для вас, от 1 (лёгкое) до 10 (трудное);
+ *   at  — время последнего повторения (мс); n — сколько раз слово повторялось; lp — сколько раз его забывали;
+ *   intro — номер дня, когда слово показали впервые; ks — знали слово с первого взгляда;
+ *   miss / pend — слово «не добито» в занятии (были ответы «не знаю»).
+ *   lv  — уровень из старой системы, остаётся нетронутым (для возврата к уровням).
+ * В занятии слово показывается во всех включённых направлениях. Оценка за занятие одна на слово:
+ * все направления «знаю» с первого раза → «помню» (Good), хоть одна ошибка → «забыл» (Again), а затем
+ * повторы в этом же занятии, пока не будет «знаю».
+ * Срок повторения: день, когда вероятность вспомнить падает до выбранного уровня (настройка «насколько хорошо помнить»).
+ * Формулы и параметры — как в открытой эталонной реализации FSRS (py-fsrs 6).
  */
 (function () {
   'use strict';
   const EW = (window.EW = window.EW || {});
 
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
-  const FIXED = [10 * MIN, HOUR, 6 * HOUR]; // уровни 1–3
-  const KNOWN_LEVEL = 4; // «знаю» на новом слове: считаем, что три повторения (10 мин, 1 ч, 6 ч) уже пройдены
-  const DEFAULT_MAX_DAYS = 60;
-  const GAP = 4; // через сколько других карточек вернуть слово, на которое ответили «не знаю»
-  const MASTERED_DAYS = 21;
+  const DEFAULT_MAX_DAYS = 365;
+  const DEFAULT_RETENTION = 0.9;
+  const GAP = 4;
+  const MASTERED_DAYS = 21; // «прочно выучено»: прочность 3 недели и больше
+  const EXTRA_REST_MS = 12 * HOUR; // в дополнительное повторение не берём слова, повторённые недавно
+
+  // Параметры FSRS-6 по умолчанию (обучены на миллионах реальных повторений)
+  const W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];
+  const DECAY = -W[20];
+  const FACTOR = Math.pow(0.9, 1 / DECAY) - 1;
+  const AGAIN = 1, GOOD = 3, EASY = 4;
+  const MIGRATED_D = 5; // сложность для слов из старой системы: средняя (истории ответов тогда не было)
 
   // Номер «учебного дня». День меняется в 4 утра.
   function dayNum(ms) {
     const d = new Date((ms == null ? Date.now() : ms) - 4 * HOUR);
     return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
   }
-
-  const maxDaysOf = (o) => Math.max(1, Math.min(3650, Math.round((o && o.maxDays) || DEFAULT_MAX_DAYS)));
-  const maxLevel = (maxDays) => 3 + Math.max(1, maxDays || DEFAULT_MAX_DAYS);
-  function intervalMs(lv, maxDays) {
-    if (lv <= 0) return 0;
-    if (lv <= 3) return FIXED[lv - 1];
-    return Math.min(maxDays || DEFAULT_MAX_DAYS, lv - 3) * DAY;
+  // Начало учебного дня с номером n (4 утра по местному времени)
+  function dayStart(n) {
+    const dt = new Date(n * DAY);
+    return new Date(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate(), 4).getTime();
   }
 
-  function blank() { return { lv: 0, at: 0, intro: 0, ks: false, miss: 0, pend: false }; }
+  const maxDaysOf = (o) => Math.max(1, Math.min(36500, Math.round((o && o.maxDays) || DEFAULT_MAX_DAYS)));
+  const retentionOf = (o) => Math.max(0.7, Math.min(0.97, (o && +o.retention) || DEFAULT_RETENTION));
 
-  // Приводит карточку к текущему виду. Карточки старой версии (st/iv/ease…) переводятся в уровни.
+  /* ---------- формулы FSRS ---------- */
+  const clampD = (d) => Math.min(10, Math.max(1, d));
+  const clampS = (s) => Math.max(0.001, s);
+  const initS = (g) => clampS(W[g - 1]);
+  function initD(g, clamp) {
+    const d = W[4] - Math.exp(W[5] * (g - 1)) + 1;
+    return clamp === false ? d : clampD(d);
+  }
+  function nextD(d, g) {
+    const delta = -(W[6] * (g - 3));
+    const damped = d + ((10 - d) * delta) / 9;
+    return clampD(W[7] * initD(EASY, false) + (1 - W[7]) * damped);
+  }
+  function shortS(s, g) {
+    let inc = Math.exp(W[17] * (g - 3 + W[18])) * Math.pow(s, -W[19]);
+    if (g >= 2) inc = Math.max(inc, 1);
+    return clampS(s * inc);
+  }
+  function recallS(d, s, r) {
+    return clampS(s * (1 + Math.exp(W[8]) * (11 - d) * Math.pow(s, -W[9]) * (Math.exp((1 - r) * W[10]) - 1)));
+  }
+  function forgetS(d, s, r) {
+    const longTerm = W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp((1 - r) * W[14]);
+    const shortTerm = s / Math.exp(W[17] * W[18]);
+    return clampS(Math.min(longTerm, shortTerm));
+  }
+  // Вероятность вспомнить через t дней при прочности s
+  const retr = (t, s) => (s > 0 ? Math.pow(1 + (FACTOR * Math.max(0, t)) / s, DECAY) : 0);
+  // Через сколько дней повторять: когда вероятность упадёт до нужного уровня (не меньше 1 дня, не больше максимума)
+  function intervalDays(s, o) {
+    const r = retentionOf(o);
+    const i = Math.round((s / FACTOR) * (Math.pow(r, 1 / DECAY) - 1));
+    return Math.min(maxDaysOf(o), Math.max(1, i));
+  }
+
+  function blank() { return { s: 0, d: 0, at: 0, n: 0, lp: 0, intro: 0, ks: false, miss: 0, pend: false }; }
+
+  // Прочность для слов из старой системы уровней: текущий интервал уровня
+  function legacyS(lv) {
+    if (lv <= 0) return 0;
+    if (lv === 1) return 0.25;
+    if (lv === 2) return 0.5;
+    if (lv === 3) return 0.75;
+    return lv - 3;
+  }
+  /*
+   * Приводит карточку к текущему виду. Карточки старых версий переводятся сами, без записи в данные:
+   * уровень → прочность (равна прежнему интервалу), сложность — средняя. Поле lv остаётся как было.
+   */
   function norm(card) {
     if (!card) return blank();
-    if (card.lv !== undefined) return Object.assign(blank(), card);
-    const c = blank();
-    c.intro = card.intro || 0;
-    if (card.st === 2) {
-      c.lv = 3 + Math.max(1, Math.min(3650, Math.round(card.iv || 1)));
-      c.at = card.last || Date.now();
-    } else if (card.st === 1 || card.st === 3) {
-      c.lv = 1;
-      c.at = card.last || Date.now();
+    if (card.s > 0) return Object.assign(blank(), card);
+    const c = Object.assign(blank(), card);
+    let lv = card.lv;
+    let at = card.at || 0;
+    if (lv === undefined) { // самая первая версия (st/iv/last)
+      lv = 0;
+      if (card.st === 2) lv = 3 + Math.max(1, Math.min(3650, Math.round(card.iv || 1)));
+      else if (card.st === 1 || card.st === 3) lv = 1;
+      at = card.last || at;
     }
+    c.s = legacyS(lv);
+    if (c.s > 0) { c.d = MIGRATED_D; c.at = at || Date.now(); }
     return c;
   }
-  const level = (card) => norm(card).lv;
+  const started = (c) => c.s > 0 || c.pend;
+  const isNew = (c) => !started(c);
+  const isMastered = (card) => norm(card).s >= MASTERED_DAYS;
 
-  const isNew = (c) => c.lv === 0 && !c.pend;
-  function dueAt(card, maxDays) {
+  function dueAt(card, o) {
     const c = norm(card);
     if (c.pend) return 0;
-    if (c.lv > 0) return c.at + intervalMs(c.lv, maxDays);
+    if (c.s > 0) return dayStart(dayNum(c.at) + intervalDays(c.s, o));
     return Infinity;
   }
-  const isMastered = (card) => norm(card).lv >= 3 + MASTERED_DAYS;
+  // Насколько хорошо слово помнится прямо сейчас (0…1)
+  function recallNow(card, now) {
+    const c = norm(card);
+    if (!(c.s > 0)) return 0;
+    return retr(((now == null ? Date.now() : now) - c.at) / DAY, c.s);
+  }
 
-  // Карточка слова (уровень хранится в w.f; у старых данных может быть только w.b)
+  // Карточка слова (хранится в w.f; у старых данных может быть только w.b)
   const cardOf = (w) => norm(w && w.f != null ? w.f : w && w.b);
-  // Включённые направления в порядке показа: сначала en→ru, потом ru→en
   function dirsOf(dirs) {
     const a = [];
     if (!dirs || dirs.f) a.push('f');
@@ -79,38 +136,56 @@
     return a.length ? a : ['f'];
   }
 
+  // Один ответ по FSRS для слова, которое уже изучается
+  function review(c, g, now) {
+    const t = Math.max(0, dayNum(now) - dayNum(c.at));
+    if (t < 1) c.s = shortS(c.s, g);
+    else {
+      const r = retr(t, c.s);
+      c.s = g === AGAIN ? forgetS(c.d, c.s, r) : recallS(c.d, c.s, r);
+    }
+    c.d = nextD(c.d, g);
+    c.at = now;
+  }
+
   /*
    * Итог занятия по слову, когда оно верно отвечено во всех направлениях. miss — сколько раз за занятие ответили «не знаю».
-   * Новое слово: без ошибок → уровень 4 (считаем, что три повторения уже пройдены); с ошибками → уровень 1.
-   * Повторение: без ошибок → уровень +1; одна ошибка → уровень не меняется; две и больше → на 1 ниже.
+   * Без ошибок — оценка «помню». С ошибками — «забыл», затем каждый следующий «не знаю» и финальное «знаю» в этом же занятии.
    */
   function finish(card, miss, now, o) {
     now = now == null ? Date.now() : now;
-    const top = maxLevel(maxDaysOf(o));
     const c = norm(card);
-    const today = dayNum(now);
-    if (c.lv === 0) {
-      if (!miss) return Object.assign(c, { lv: Math.min(KNOWN_LEVEL, top), at: now, intro: today, ks: true, miss: 0, pend: false });
-      return Object.assign(c, { lv: 1, at: now, intro: c.intro || today, ks: false, miss: 0, pend: false });
+    miss = Math.max(0, miss || 0);
+    if (!(c.s > 0)) {
+      const g = miss ? AGAIN : GOOD;
+      c.s = initS(g); c.d = initD(g); c.at = now;
+      for (let i = 1; i < miss; i++) review(c, AGAIN, now);
+      if (miss) review(c, GOOD, now);
+      c.intro = c.intro || dayNum(now);
+      c.ks = !miss;
+    } else {
+      review(c, miss ? AGAIN : GOOD, now);
+      for (let i = 1; i < miss; i++) review(c, AGAIN, now);
+      if (miss) { review(c, GOOD, now); c.lp = (c.lp || 0) + 1; }
     }
-    const lv = !miss ? Math.min(c.lv + 1, top) : miss === 1 ? Math.min(c.lv, top) : Math.max(1, c.lv - 1);
-    return Object.assign(c, { lv, at: now, miss: 0, pend: false });
+    c.n = (c.n || 0) + 1;
+    c.miss = 0; c.pend = false; c.at = now;
+    return c;
   }
-  // «Не знаю» в занятии: слово не добито. Уровень не меняется, запоминаем число ошибок.
+  // «Не знаю» в занятии: слово не добито. Прочность пока не меняется — итог считается, когда слово будет пройдено.
   function failed(card, miss, now) {
     now = now == null ? Date.now() : now;
     const c = norm(card);
-    if (c.lv === 0) return Object.assign(c, { intro: c.intro || dayNum(now), ks: false, miss, pend: true });
+    if (!(c.s > 0)) Object.assign(c, { intro: c.intro || dayNum(now), ks: false });
     return Object.assign(c, { miss, pend: true });
   }
-
-  // Ручная смена уровня. 0 — слово снова становится новым.
-  function setLevel(card, lv, now, o) {
+  // Ручная смена прочности (в днях). 0 — слово снова становится новым.
+  function setStrength(card, days, now) {
     now = now == null ? Date.now() : now;
-    lv = Math.max(0, Math.min(maxLevel(maxDaysOf(o)), Math.round(+lv || 0)));
-    if (lv === 0) return blank();
+    days = Math.max(0, Math.min(36500, +days || 0));
     const c = norm(card);
-    return Object.assign(c, { lv, at: now, pend: false, miss: 0, intro: c.intro || dayNum(now), ks: c.intro ? c.ks : true });
+    if (!days) { const b = blank(); if (c.lv !== undefined) b.lv = c.lv; return b; }
+    return Object.assign(c, { s: days, d: c.d || initD(GOOD), at: now, pend: false, miss: 0, intro: c.intro || dayNum(now), ks: c.intro ? c.ks : true });
   }
 
   function fmtInterval(ms) {
@@ -123,19 +198,22 @@
     if (d < 365) return Math.round(d / 30) + ' мес';
     return (Math.round((d / 365) * 10) / 10).toString().replace('.', ',') + ' г';
   }
-  // Когда карточка «созреет»: «сейчас» или «через …»
+  const fmtDays = (days) => (days < 1 ? 'меньше суток' : fmtInterval(days * DAY));
+  // Когда слово «созреет»: «сейчас» или «через …» (сроки считаются днями, день начинается в 4 утра)
   function fmtDue(card, now, o) {
     now = now == null ? Date.now() : now;
-    const d = dueAt(card, maxDaysOf(o));
+    const d = dueAt(card, o);
     if (d === Infinity) return '';
     if (d <= now) return 'сейчас';
-    return 'через ' + fmtInterval(d - now);
+    const days = dayNum(d) - dayNum(now);
+    return days <= 1 ? 'завтра' : 'через ' + fmtInterval(days * DAY);
   }
   // Подписи под кнопками. miss — ошибок по слову в этом занятии; more — осталось ли ещё направление
   function preview(card, miss, more, now, o) {
     if (more) return { yes: 'ещё в другую сторону', no: 'ещё раз сегодня' };
-    const yes = finish(card, miss, now, o);
-    return { yes: 'ур. ' + yes.lv + ' · через ' + fmtInterval(intervalMs(yes.lv, maxDaysOf(o))), no: 'ещё раз сегодня' };
+    const next = finish(JSON.parse(JSON.stringify(norm(card))), miss, now, o);
+    const days = intervalDays(next.s, o);
+    return { yes: days <= 1 ? 'повтор завтра' : 'повтор через ' + fmtInterval(days * DAY), no: 'ещё раз сегодня' };
   }
 
   /* Сколько новых слов уже «потрачено» сегодня: показанные впервые сегодня, кроме тех, что сразу ответили «знаю». */
@@ -144,12 +222,11 @@
     for (const w of words) {
       if (w.d) continue;
       const c = cardOf(w);
-      if ((c.lv > 0 || c.pend) && c.intro === today && !c.ks) n++;
+      if (started(c) && c.intro === today && !c.ks) n++;
     }
     return n;
   }
 
-  // Новые слова выбираются случайно (o.rnd — подмена генератора для тестов)
   function shuffle(arr, rnd) {
     rnd = rnd || Math.random;
     for (let i = arr.length - 1; i > 0; i--) {
@@ -159,45 +236,62 @@
     return arr;
   }
 
+  // Слова для дополнительного повторения: уже изучаемые, не «пора повторять», не повторённые за последние 12 часов,
+  // начиная с тех, что помнятся хуже всего
+  function extraPool(words, o) {
+    const now = o.now == null ? Date.now() : o.now;
+    const out = [];
+    for (const w of words) {
+      if (w.d) continue;
+      const c = cardOf(w);
+      if (!(c.s > 0) || c.pend) continue;
+      if (dueAt(c, o) <= now) continue;
+      if (now - c.at < EXTRA_REST_MS) continue;
+      out.push({ w, r: retr((now - c.at) / DAY, c.s) });
+    }
+    out.sort((a, b) => a.r - b.r);
+    return out;
+  }
+
   /*
-   * Очередь занятия: слова, которые не дали выучить в прошлый раз, затем подошедшие повторения (самые запоздавшие первыми),
-   * затем случайные новые слова в пределах дневного лимита. Каждое слово даёт по карточке на каждое включённое направление;
-   * вторая карточка слова стоит через несколько других.
-   * o.mode: 'new' — только новые, 'review' — только повторение, иначе всё вместе.
+   * Очередь занятия. o.mode: 'review' — недоученные и подошедшие повторения; 'new' — новые слова в пределах дневного лимита
+   * (или o.extraNew штук сверх лимита); 'extra' — дополнительное повторение (o.extra штук слов, которые помнятся хуже всего);
+   * без режима — повторение и новые вместе. Каждое слово даёт карточку на каждое включённое направление,
+   * порядок полностью случайный, карточки одного слова не стоят рядом.
    */
   function buildQueue(words, o) {
     const now = o.now == null ? Date.now() : o.now;
     const today = dayNum(now);
     const D = dirsOf(o.dirs);
-    const md = maxDaysOf(o);
     const mode = o.mode;
-    const pendN = [], pendR = [], rev = [], fresh = [];
+    const pend = [], rev = [], fresh = [];
     for (const w of words) {
       if (w.d) continue;
       const c = cardOf(w);
-      if (c.pend) (c.lv === 0 ? pendN : pendR).push({ w });
-      else if (c.lv > 0) { const d = c.at + intervalMs(c.lv, md); if (d <= now) rev.push({ w, due: d }); }
+      if (c.pend) pend.push({ w });
+      else if (c.s > 0) { if (dueAt(c, o) <= now) rev.push({ w }); }
       else fresh.push({ w });
     }
-    const byC = (a, b) => (a.w.c || 0) - (b.w.c || 0);
-    pendN.sort(byC); pendR.sort(byC);
-    rev.sort((a, b) => a.due - b.due);
     shuffle(fresh, o.rnd);
-    // o.extraNew — «изучить ещё сегодня»: берём столько новых слов, сколько попросили, дневной лимит не учитывается
     const limit = o.extraNew != null ? Math.max(0, Math.floor(o.extraNew)) : Math.max(0, (o.newPerDay == null ? 10 : o.newPerDay) - introducedToday(words, today));
     const news = fresh.slice(0, limit);
     const units = [];
     const U = (arr, kind) => arr.forEach((x) => units.push({ id: x.w.id, kind }));
-    if (mode !== 'new') U(pendN.concat(pendR), 'learn'); // недоученные слова — всегда в «повторении»
-    if (mode !== 'new') U(rev, 'review');
-    if (mode !== 'review') U(news, 'new');
-    // Порядок полностью случайный: слова вперемешку, направление каждой карточки и очерёдность направлений тоже случайные,
-    // две карточки одного слова не стоят рядом
+    const pool = extraPool(words, o);
+    if (mode === 'extra') {
+      U(pool.slice(0, Math.max(0, Math.floor(o.extra || 0))), 'extra');
+    } else {
+      if (mode !== 'new') { U(pend, 'learn'); U(rev, 'review'); }
+      if (mode !== 'review') U(news, 'new');
+    }
     shuffle(units, o.rnd);
     const items = [];
     for (const u of units) for (const k of D) items.push({ id: u.id, k, kind: u.kind });
     spread(shuffle(items, o.rnd), o.rnd);
-    return { items, stats: { learn: pendN.length + pendR.length, review: rev.length, newLeft: news.length, newEligible: fresh.length, reviewTotal: pendN.length + pendR.length + rev.length, newTotal: news.length } };
+    return {
+      items,
+      stats: { learn: pend.length, review: rev.length, newLeft: news.length, newEligible: fresh.length, reviewTotal: pend.length + rev.length, newTotal: news.length, extraEligible: pool.length },
+    };
   }
 
   // Расталкивает карточки одного слова: между ними должно быть хотя бы несколько других (если очередь достаточно длинная)
@@ -241,7 +335,7 @@
       const lo = maxAhead == null ? 0 : Math.min(2, hi);
       for (let k = lo; k <= hi; k++) if (okAt(k)) cand.push(k);
       if (!cand.length && maxAhead != null) for (let k = 0; k <= queue.length; k++) if (okAt(k)) cand.push(k);
-      if (!cand.length) { // места нет (очередь совсем короткая) — берём самое дальнее от второй карточки слова
+      if (!cand.length) {
         let best = -1, bd = -1;
         for (let k = 0; k <= queue.length; k++) { const d = Math.min.apply(null, twins.map((p) => Math.abs(k - p - 0.5))); if (d > bd) { bd = d; best = k; } }
         cand = [best];
@@ -257,8 +351,7 @@
     for (const w of words) {
       if (w.d) continue;
       if (exclude && exclude.has(w.id)) continue;
-      const c = cardOf(w);
-      if (c.lv === 0 && !c.pend) pool.push(w);
+      if (isNew(cardOf(w))) pool.push(w);
     }
     if (!pool.length) return null;
     const w = pool[Math.floor((o.rnd || Math.random)() * pool.length)];
@@ -276,33 +369,35 @@
     return Object.assign({ total, mastered }, q.stats);
   }
 
-  // Прогресс по набору слов: начато — слово уже показывали; изучено — повторение раз в 3 недели и реже
+  // Прогресс по набору слов: начато — слово уже показывали; изучено — прочность 3 недели и больше
   function progress(words) {
-    let total = 0, started = 0, learned = 0;
+    let total = 0, st = 0, learned = 0;
     for (const w of words) {
       if (w.d) continue;
       total++;
       const c = cardOf(w);
-      if (c.lv > 0 || c.pend) started++;
+      if (started(c)) st++;
       if (isMastered(c)) learned++;
     }
-    return { total, started, learned };
+    return { total, started: st, learned };
   }
 
-  // Состояние слова для списка: new — не показывалось; due — пора повторить; learning — уровни до суток; review — выучивается
+  // Состояние слова для списка: new — не показывалось; due — пора повторить; learning — прочность меньше недели; review — закрепляется
   function wordState(w, now, o) {
     now = now == null ? Date.now() : now;
     const c = cardOf(w);
-    if (!(c.lv > 0 || c.pend)) return 'new';
-    if (c.pend || c.at + intervalMs(c.lv, maxDaysOf(o)) <= now) return 'due';
-    if (c.lv < 4) return 'learning';
+    if (!started(c)) return 'new';
+    if (c.pend || dueAt(c, o) <= now) return 'due';
+    if (c.s < 7) return 'learning';
     return 'review';
   }
-  const wordLevel = (w) => cardOf(w).lv;
+  const wordStrength = (w) => cardOf(w).s;
 
   EW.srs = {
-    dayNum, blank, norm, level, cardOf, dirsOf, finish, failed, setLevel, isNew, dueAt, isMastered, intervalMs, maxLevel, maxDaysOf,
-    fmtInterval, fmtDue, preview, introducedToday, buildQueue, insertCards, nextNew, stats, progress, wordState, wordLevel,
-    GAP, KNOWN_LEVEL, DEFAULT_MAX_DAYS,
+    dayNum, dayStart, blank, norm, cardOf, dirsOf, finish, failed, setStrength, isNew, started, dueAt, recallNow, isMastered,
+    intervalDays, retr, maxDaysOf, retentionOf, fmtInterval, fmtDays, fmtDue, preview, introducedToday, buildQueue, insertCards,
+    nextNew, extraPool, stats, progress, wordState, wordStrength,
+    GAP, DEFAULT_MAX_DAYS, DEFAULT_RETENTION, MASTERED_DAYS, W, DECAY, FACTOR,
+    _f: { initS, initD, nextD, shortS, recallS, forgetS, review, legacyS },
   };
 })();

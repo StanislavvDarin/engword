@@ -9,7 +9,7 @@
   const TOMB_TTL = 90 * 864e5;
 
   function defaults() {
-    return { v: 1, settings: { u: 0, ts: {}, newPerDay: 10, dirs: { f: true, b: true }, maxDays: 60, accent: 'en-US', voice: '', rate: 0.9, autoSpeak: true, cur: '' }, words: [], files: [], days: [], dicts: [] };
+    return { v: 1, settings: { u: 0, ts: {}, newPerDay: 10, dirs: { f: true, b: true }, maxDays: 365, retention: 0.9, accent: 'en-US', voice: '', rate: 0.9, autoSpeak: true, cur: '' }, words: [], files: [], days: [], dicts: [] };
   }
   function normalize(s) {
     const d = defaults();
@@ -18,6 +18,8 @@
     s.settings = Object.assign({}, d.settings, s.settings || {});
     s.settings.dirs = Object.assign({}, d.settings.dirs, s.settings.dirs || {});
     if (!s.settings.ts || typeof s.settings.ts !== 'object') s.settings.ts = {};
+    // переход на FSRS: старый потолок по умолчанию (60 дней), если его не меняли вручную, поднимается до 365
+    if (s.settings.maxDays === 60 && !s.settings.ts.maxDays) s.settings.maxDays = 365;
     for (const c of COLLS) if (!Array.isArray(s[c])) s[c] = [];
     ensureDicts(s);
     return s;

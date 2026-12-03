@@ -13,6 +13,12 @@
     undo: svg('<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
     trash: svg('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
+    check: svg('<path d="M20 6 9 17l-5-5"/>'),
+    x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+    repeat: svg('<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'),
+    spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
+    book: svg('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>'),
+    moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
     clip: svg('<path d="m21.4 11-9.2 9.2a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/>'),
   };
 
@@ -147,7 +153,7 @@
   }
 
   /* ---------- главная ---------- */
-  function opts() { const s = S().settings; return { dirs: s.dirs, newPerDay: s.newPerDay, maxDays: s.maxDays }; }
+  function opts() { const s = S().settings; return { dirs: s.dirs, newPerDay: s.newPerDay, maxDays: s.maxDays, retention: s.retention }; }
   function streak() {
     const m = new Map(S().days.filter((d) => !d.d).map((d) => [d.id, d]));
     let d = srs.dayNum();
@@ -179,15 +185,20 @@
     const max = Math.max(1, ...days.map((d) => d.n));
     const todayN = days[6].n;
     const sk = streak();
+    const hr = new Date().getHours();
+    const hi = hr >= 5 && hr < 12 ? 'Доброе утро' : hr >= 12 && hr < 18 ? 'Добрый день' : hr >= 18 && hr < 23 ? 'Добрый вечер' : 'Доброй ночи';
+    const plan = st.reviewTotal + st.newTotal;
     view.innerHTML = bar +
+      '<div class="hello"><h1>' + hi + '</h1><p>' + (plan ? 'Сегодня в плане: ' + wordsWord(plan) : 'На сегодня всё сделано. Отличная работа!') + '</p></div>' +
       '<div class="card"><div class="stat-grid">' +
       '<div class="stat accent"><b id="n-due">' + st.reviewTotal + '</b><span>повторить сейчас</span></div>' +
       '<div class="stat"><b id="n-new">' + st.newLeft + '</b><span>новых на сегодня</span></div>' +
       '<div class="stat"><b>' + st.total + '</b><span>всего слов</span></div>' +
       '<div class="stat"><b>' + st.mastered + '</b><span>прочно выучено</span></div></div>' +
-      '<div class="study-btns"><button class="btn primary big" data-act="study-start" data-mode="review"' + (st.reviewTotal ? '' : ' disabled') + '>Повторять слова<small>' + (st.reviewTotal ? 'готово: ' + st.reviewTotal : 'пока нечего') + '</small></button>' +
-      '<button class="btn primary big alt" data-act="study-start" data-mode="new"' + (st.newTotal ? '' : ' disabled') + '>Учить новые слова<small>' + (st.newTotal ? 'на сегодня: ' + st.newTotal : (st.newEligible ? 'лимит на сегодня выбран' : 'новых слов нет')) + '</small></button>' +
-      (!st.newLeft && st.newEligible ? '<button class="btn big" data-act="more-new">Изучить новые слова сегодня<small>ещё можно: ' + wordsWord(st.newEligible) + '</small></button>' : '') + '</div>' +
+      '<div class="study-btns"><button class="btn primary big" data-act="study-start" data-mode="review"' + (st.reviewTotal ? '' : ' disabled') + '><span class="ic">' + I.repeat + '</span><span class="tx">Повторять слова<small>' + (st.reviewTotal ? 'готово: ' + st.reviewTotal : 'пока нечего') + '</small></span></button>' +
+      '<button class="btn primary big alt" data-act="study-start" data-mode="new"' + (st.newTotal ? '' : ' disabled') + '><span class="ic">' + I.spark + '</span><span class="tx">Учить новые слова<small>' + (st.newTotal ? 'на сегодня: ' + st.newTotal : (st.newEligible ? 'лимит на сегодня выбран' : 'новых слов нет')) + '</small></span></button>' +
+      (!st.newLeft && st.newEligible ? '<button class="btn big" data-act="more-new"><span class="ic">' + I.plus + '</span><span class="tx">Изучить новые слова сегодня<small>ещё можно: ' + wordsWord(st.newEligible) + '</small></span></button>' : '') +
+      (!st.reviewTotal && st.extraEligible ? '<button class="btn big" data-act="more-rev"><span class="ic">' + I.book + '</span><span class="tx">Дополнительное повторение<small>слова, которые вы помните хуже всего</small></span></button>' : '') + '</div>' +
       (todo ? '' : '<p class="muted small" style="text-align:center;margin:10px 0 0">Следующие карточки появятся по расписанию. Можно добавить новые слова.</p>') +
       '</div>' +
       '<div class="card"><h3>Активность</h3><div class="muted small">Сегодня повторено: ' + todayN + (sk ? ' · дней подряд: ' + sk : '') + '</div>' +
@@ -226,9 +237,9 @@
     $('#wlist').innerHTML = shown.length
       ? shown.map((w) => {
           const s = srs.wordState(w, now, opts());
-          const lv = srs.wordLevel(w);
+          const st = srs.wordStrength(w);
           return '<div class="wi" data-act="edit" data-id="' + esc(w.id) + '"><div class="wi-main"><div class="wi-en">' + esc(w.en) +
-            (w.tr ? '<span class="wi-tr">[' + esc(w.tr) + ']</span>' : '') + '<span class="badge ' + s + '">' + STATE_LABEL[s] + '</span>' + (lv ? '<span class="badge lvl">ур. ' + lv + '</span>' : '') + '</div><div class="wi-ru">' + esc(w.ru) + (many ? ' <span class="wi-dict">· ' + esc(dictName(rs(w))) + '</span>' : '') + '</div></div>' +
+            (w.tr ? '<span class="wi-tr">[' + esc(w.tr) + ']</span>' : '') + '<span class="badge ' + s + '">' + STATE_LABEL[s] + '</span>' + (st > 0 ? '<span class="badge lvl" title="Прочность: столько дней слово помнится с вероятностью 90%">' + srs.fmtDays(st) + '</span>' : '') + '</div><div class="wi-ru">' + esc(w.ru) + (many ? ' <span class="wi-dict">· ' + esc(dictName(rs(w))) + '</span>' : '') + '</div></div>' +
             '<button class="icon-btn plain" data-act="speak" data-text="' + esc(w.en) + '" aria-label="Произнести">' + I.speaker + '</button></div>';
         }).join('')
       : '<div class="card empty-state" style="box-shadow:none"><p>' + (total ? 'Ничего не найдено.' : 'В этом словаре слов пока нет. Нажмите «Добавить» или загрузите CSV.') + '</p></div>';
@@ -276,14 +287,19 @@
     );
     if (!w) { const e = $('#f-en'); if (e) e.focus(); } // сразу, без задержки: иначе фокус может «перехватить» уже начатый ввод в другом поле
   }
+  // Блок «Запоминание» в карточке слова: прочность, сложность, вероятность вспомнить сейчас; прочность можно поменять вручную
   function levelHTML(w) {
     if (!w) return '';
     const o = opts();
     const c = srs.cardOf(w);
     const due = srs.fmtDue(c, Date.now(), o);
-    return '<div class="sect"><div class="sect-h">Уровень изучения</div><p class="muted small" style="margin-top:0">0 — слово ещё не изучено. 1–3 — повтор через 10 минут, 1 час, 6 часов; 4 — через сутки; дальше каждый уровень добавляет сутки. Уровень можно поменять вручную.</p>' +
-      '<label class="lv-row">Уровень слова<span class="lv-in"><input type="number" id="lv-f" min="0" max="' + srs.maxLevel(srs.maxDaysOf(o)) + '" value="' + c.lv + '"><span class="muted small">' +
-      (c.lv === 0 && !c.pend ? 'ещё не изучалось' : (due ? 'повтор: ' + due : '')) + '</span></span></label></div>';
+    const on = c.s > 0;
+    const info = on
+      ? 'Сложность: ' + (Math.round(c.d * 10) / 10).toString().replace('.', ',') + ' из 10 · сейчас помните примерно на ' + Math.round(srs.recallNow(c) * 100) + '%' +
+        (due ? ' · повтор: ' + due : '') + (c.n ? ' · повторений: ' + c.n + (c.lp ? ', забываний: ' + c.lp : '') : '')
+      : (c.pend ? 'слово начато, но ещё не пройдено до конца' : 'ещё не изучалось');
+    return '<div class="sect"><div class="sect-h">Запоминание</div><p class="muted small" style="margin-top:0">Прочность — через сколько дней вы будете помнить слово с вероятностью 90%. Чем лучше вы его знаете, тем она больше. Можно поменять вручную; 0 — начать слово заново.</p>' +
+      '<label class="lv-row">Прочность, дней<span class="lv-in"><input type="number" id="lv-f" min="0" max="36500" step="any" value="' + (on ? Math.round(c.s * 10) / 10 : 0) + '" data-orig="' + (on ? Math.round(c.s * 10) / 10 : 0) + '"><span class="muted small">' + esc(info) + '</span></span></label></div>';
   }
   function exHTML() {
     return form.ex.map((e, i) =>
@@ -378,7 +394,7 @@
     }
     if (old) {
       const el = $('#lv-f');
-      if (el && el.value !== '' && Math.round(+el.value) !== srs.cardOf(old).lv) { w.f = srs.setLevel(srs.cardOf(old), +el.value, now, opts()); delete w.b; }
+      if (el && el.value !== '' && +el.value !== +el.dataset.orig) { w.f = srs.setStrength(srs.cardOf(old), +el.value, now); delete w.b; }
     }
     core.upsert('words', w);
     core.commit();
@@ -520,6 +536,25 @@
       '<div class="actions"><button type="button" class="btn" data-act="modal-close">Отмена</button><button type="submit" class="btn primary">Начать</button></div></form>');
     const e = $('#mn-n'); if (e) { e.focus(); e.select(); }
   }
+  // Окно «Дополнительное повторение»: по расписанию повторять нечего, а время есть
+  function openMoreRev() {
+    const st = srs.stats(scopeWords(), opts());
+    if (!st.extraEligible) { toast('Сейчас нечего повторить дополнительно: все слова повторены недавно'); return; }
+    const max = st.extraEligible, def = Math.min(max, 10);
+    openModal('<h2>Дополнительное повторение</h2><p class="muted small" style="margin-top:0">По расписанию повторять пока нечего. Сколько слов повторить? Берутся слова, которые вы сейчас помните хуже всего (кроме повторённых за последние 12 часов). Ответы засчитываются: «знаю» немного прибавит прочности, «не знаю» её снизит. Доступно: ' + max + '.</p>' +
+      '<form id="mrf" autocomplete="off" novalidate><label>Количество слов<input type="number" id="mr-n" min="1" max="' + max + '" value="' + def + '" inputmode="numeric"></label>' +
+      '<div class="row wrap" style="margin-bottom:8px">' + [5, 10, 20, 50].filter((n) => n < max).map((n) => '<button type="button" class="btn" data-act="mr-set" data-n="' + n + '">' + n + '</button>').join('') + '<button type="button" class="btn" data-act="mr-set" data-n="' + max + '">Все (' + max + ')</button></div>' +
+      '<div class="note err" id="mr-err" hidden></div>' +
+      '<div class="actions"><button type="button" class="btn" data-act="modal-close">Отмена</button><button type="submit" class="btn primary">Начать</button></div></form>');
+    const e = $('#mr-n'); if (e) { e.focus(); e.select(); }
+  }
+  function startMoreRev() {
+    const st = srs.stats(scopeWords(), opts());
+    const n = Math.round(+$('#mr-n').value);
+    if (!(n >= 1)) { const e = $('#mr-err'); e.hidden = false; e.textContent = 'Введите число от 1 до ' + st.extraEligible; return; }
+    closeModal();
+    startStudy('extra', Math.min(n, st.extraEligible));
+  }
   function startMoreNew() {
     const st = srs.stats(scopeWords(), opts());
     const n = Math.round(+$('#mn-n').value);
@@ -529,7 +564,7 @@
   }
   function startStudy(mode, extra) {
     const dict = curId();
-    const q = srs.buildQueue(inScope(dict), Object.assign({ mode, extraNew: extra }, opts()));
+    const q = srs.buildQueue(inScope(dict), Object.assign({ mode }, mode === 'extra' ? { extra } : { extraNew: extra }, opts()));
     study = { mode, ws: {}, done: 0, correct: 0, cur: null, revealed: false, last: null, dict, queue: q.items };
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     document.body.classList.add('noscroll');
@@ -539,6 +574,7 @@
     while (study.queue.length && !getWord(study.queue[0].id)) study.queue.shift();
     study.cur = study.queue.length ? Object.assign({}, study.queue[0]) : null;
     study.revealed = false;
+    study.enter = true;
     renderStudy();
     if (study.cur && study.cur.k === 'f' && PR().autoSpeak) speakText(getWord(study.cur.id).en);
   }
@@ -551,7 +587,7 @@
   }
   // Состояние слова в этом занятии: сколько ошибок и в каких направлениях уже верно
   function wsOf(id, w) {
-    if (!study.ws[id]) { const c = srs.cardOf(w); study.ws[id] = { miss: c.pend ? c.miss : 0, right: {}, fresh: c.lv === 0 && !c.pend }; }
+    if (!study.ws[id]) { const c = srs.cardOf(w); study.ws[id] = { miss: c.pend ? c.miss : 0, right: {}, fresh: srs.isNew(c) }; }
     return study.ws[id];
   }
   // know: true — «знаю», false — «не знаю». Слово засчитывается, когда верно во всех включённых направлениях.
@@ -565,6 +601,10 @@
     const prev = { f: w.f == null ? null : JSON.parse(JSON.stringify(w.f)), b: w.b == null ? null : JSON.parse(JSON.stringify(w.b)) };
     const queueBefore = study.queue.map((x) => Object.assign({}, x));
     const wsBefore = JSON.parse(JSON.stringify(study.ws[w.id] || null));
+    const hLen = Array.isArray(w.h) ? w.h.length : -1;
+    // история ответов (для будущей подстройки алгоритма под вашу память): [время в секундах, 0 — en→ru / 1 — ru→en, 1 — знаю / 0 — не знаю, 1 — доп. повторение]
+    if (!Array.isArray(w.h)) w.h = [];
+    w.h.push([Math.round(now / 1000), cur.k === 'b' ? 1 : 0, know ? 1 : 0, study.mode === 'extra' ? 1 : 0]);
     const ws = wsOf(w.id, w);
     if (know) ws.right[cur.k] = true; else { ws.miss++; ws.right[cur.k] = false; }
     w.u = now;
@@ -591,7 +631,7 @@
       // осталось другое направление: если его нет в очереди (настройки поменяли посреди занятия), добавляем
       for (const d of D) if (!ws.right[d] && !study.queue.some((x) => x.id === w.id && x.k === d)) srs.insertCards(study.queue, [{ id: w.id, k: d, kind: cur.kind }], null, 9);
     }
-    study.last = { id: w.id, prev, queue: queueBefore, ws: wsBefore, dayId, good: know, cur };
+    study.last = { id: w.id, prev, hLen, queue: queueBefore, ws: wsBefore, dayId, good: know, cur };
     study.done++;
     if (know) study.correct++;
     core.commit();
@@ -603,6 +643,7 @@
     const w = getWord(l.id);
     if (w) {
       for (const k of ['f', 'b']) { if (l.prev[k]) w[k] = l.prev[k]; else delete w[k]; }
+      if (l.hLen < 0) delete w.h; else if (Array.isArray(w.h)) w.h.length = l.hLen;
       w.u = Date.now();
       if (l.ws) study.ws[l.id] = l.ws; else delete study.ws[l.id];
     }
@@ -615,6 +656,7 @@
     core.commit();
     study.cur = study.queue.length ? Object.assign({}, study.queue[0]) : null;
     study.revealed = false;
+    study.enter = true;
     renderStudy();
   }
   function closeStudy() {
@@ -630,25 +672,30 @@
     const cur = study.cur;
     let body = '', actions = '', left = 0;
     if (!cur) {
-      body = '<div class="done"><h2>' + (study.done ? 'Занятие завершено' : 'Пока нечего повторять') + '</h2><p class="muted">' +
-        (study.done ? 'Пройдено карточек: ' + study.done + ', верно: ' + study.correct + '.' : 'Новые карточки появятся по расписанию.') + '</p><button class="btn primary" data-act="study-close" style="margin-top:12px">Готово</button></div>';
+      const pct = study.done ? Math.round((study.correct / study.done) * 100) : 0;
+      body = '<div class="done"><div class="done-ic' + (study.done ? '' : ' calm') + '">' + (study.done ? I.check : I.moon) + '</div><h2>' + (study.done ? 'Занятие завершено' : 'Пока нечего повторять') + '</h2>' +
+        (study.done ? '<p class="muted" style="margin:0">' + (pct >= 90 ? 'Превосходно!' : pct >= 70 ? 'Хорошая работа!' : 'Трудные слова закрепятся — так и задумано.') + '</p><div class="done-stats"><div><b>' + study.done + '</b><span>карточек</span></div><div><b>' + pct + '%</b><span>верно</span></div></div>'
+          : '<p class="muted">Новые карточки появятся по расписанию.</p>') +
+        '<button class="btn primary big" data-act="study-close" style="margin-top:12px">Готово</button></div>';
     } else {
       const w = getWord(cur.id);
       const f = cur.k === 'f';
       left = study.queue.length;
-      const lvNow = srs.cardOf(w).lv;
-      const kind = (f ? 'Английский → русский' : 'Русский → английский') + (cur.kind === 'new' ? ' <span class="badge new">новое</span>' : '') + (cur.kind === 'learn' ? ' <span class="badge due">ещё раз</span>' : '') + (lvNow ? ' <span class="badge lvl">ур. ' + lvNow + '</span>' : '');
-      body = '<div class="st-card"><div class="st-kind">' + kind + '</div>';
+      const sNow = srs.cardOf(w).s;
+      const kind = (f ? 'Английский → русский' : 'Русский → английский') + (cur.kind === 'new' ? ' <span class="badge new">новое</span>' : '') + (cur.kind === 'learn' ? ' <span class="badge due">ещё раз</span>' : '') + (cur.kind === 'extra' ? ' <span class="badge review">доп.</span>' : '') + (sNow > 0 ? ' <span class="badge lvl">прочность ' + srs.fmtDays(sNow) + '</span>' : '');
+      body = '<div class="st-card' + (study.enter ? ' enter' : '') + '"><div class="st-kind">' + kind + '</div>';
+      study.enter = false;
       if (f) body += '<div class="st-line"><div class="st-word" lang="en">' + esc(w.en) + '</div><button class="icon-btn" data-act="speak" data-text="' + esc(w.en) + '" aria-label="Произнести">' + I.speaker + '</button></div>';
       else body += '<div class="st-word" lang="ru">' + esc(w.ru) + '</div>';
       if (study.revealed) {
-        body += '<div class="st-sep"></div>';
+        body += '<div class="st-reveal"><div class="st-sep"></div>';
         if (f) body += '<div class="st-ans" lang="ru">' + esc(w.ru) + '</div>' + (w.tr ? '<div class="st-tr">[' + esc(w.tr) + ']</div>' : '');
         else body += '<div class="st-line"><div class="st-ans" lang="en">' + esc(w.en) + '</div><button class="icon-btn" data-act="speak" data-text="' + esc(w.en) + '" aria-label="Произнести">' + I.speaker + '</button></div>' + (w.tr ? '<div class="st-tr">[' + esc(w.tr) + ']</div>' : '');
         const exs = (w.ex || []).filter((e) => e.en || e.ru);
         if (exs.length) body += '<div class="st-ex">' + exs.map((e) => '<div><div class="en"><span lang="en">' + esc(e.en) + '</span>' + (e.en ? '<button class="icon-btn plain" style="width:36px;height:36px" data-act="speak" data-text="' + esc(e.en) + '" aria-label="Произнести пример">' + I.speaker + '</button>' : '') + '</div>' + (e.ru ? '<div class="ru">' + esc(e.ru) + '</div>' : '') + '</div>').join('') + '</div>';
         const fl = (w.fl || []).map((id) => core.get('files', id)).filter((x) => x && !x.d);
         if (fl.length) body += '<div class="st-files">' + fl.map((x) => '<button class="btn" data-act="open-file" data-id="' + esc(x.id) + '">' + I.clip + esc(x.name.length > 22 ? x.name.slice(0, 20) + '…' : x.name) + '</button>').join('') + '</div>';
+        body += '</div>';
       }
       body += '</div>';
       if (!study.revealed) actions = '<button class="btn primary big" data-act="reveal">Показать ответ</button>';
@@ -656,12 +703,14 @@
         const wst = wsOf(w.id, w);
         const more = srs.dirsOf(opts().dirs).some((d) => d !== cur.k && !wst.right[d]);
         const pv = srs.preview(srs.cardOf(w), wst.miss, more, Date.now(), opts());
-        actions = '<div class="grades two"><button class="grade g0" data-act="grade" data-know="0">Не знаю<small>' + esc(pv.no) + '</small></button>' +
-          '<button class="grade g2" data-act="grade" data-know="1">Знаю<small>' + esc(pv.yes) + '</small></button></div>';
+        actions = '<div class="grades two"><button class="grade g0" data-act="grade" data-know="0"><span class="gl">' + I.x + 'Не знаю</span><small>' + esc(pv.no) + '</small></button>' +
+          '<button class="grade g2" data-act="grade" data-know="1"><span class="gl">' + I.check + 'Знаю</span><small>' + esc(pv.yes) + '</small></button></div>';
       }
     }
+    const pctDone = study.done + left > 0 ? Math.round((study.done / (study.done + left)) * 100) : 100;
     root.innerHTML = '<div class="study" role="dialog" aria-label="Занятие"><div class="st-top"><button class="icon-btn plain" data-act="study-close" aria-label="Закрыть">' + I.close + '</button>' +
       '<div class="st-prog">' + (liveDicts().length > 1 ? '<span class="muted">' + esc(scopeLabel(study.dict)) + '</span> · ' : '') + (cur ? 'Осталось: <b>' + left + '</b>' : '') + '</div><button class="icon-btn plain" data-act="undo" aria-label="Отменить последний ответ"' + (study.last ? '' : ' disabled style="opacity:.35"') + '>' + I.undo + '</button></div>' +
+      '<div class="st-bar" aria-hidden="true"><i style="width:' + (cur ? pctDone : 100) + '%"></i></div>' +
       '<div class="st-body">' + body + '</div>' + (actions ? '<div class="st-actions">' + actions + '</div>' : '') + '</div>';
   }
 
@@ -689,11 +738,13 @@
       (ios ? '<div class="card"><h3>Установка на iPhone</h3><p class="muted small" style="margin:0">В Safari нажмите «Поделиться» и выберите «На экран Домой». Так приложение откроется отдельно и данные надёжнее сохранятся.</p></div>' : '') +
       '<div class="card"><h3>Занятия</h3><p class="muted small" style="margin-top:0">Все настройки приложения переносятся на другие ваши устройства, если вы вошли в Google.</p>' +
       '<label>Новых слов в день<input type="number" id="s-new" min="0" max="500" value="' + s.newPerDay + '"></label>' +
-      '<label>Максимальный интервал повторения, суток<input type="number" id="s-max" min="2" max="3650" value="' + s.maxDays + '"></label>' +
-      '<p class="muted small" style="margin-top:-4px">Повторения идут через 10 минут, 1 час, 6 часов, 1, 2, 3 суток и так далее, каждый раз на сутки дольше, но не больше этого числа. Слово, о котором сразу ответили «знаю», в дневной лимит новых не входит.</p>' +
+      '<label>Насколько хорошо помнить<select id="s-ret">' + [0.8, 0.85, 0.9, 0.93, 0.95].map((r) => '<option value="' + r + '"' + (Math.abs(srs.retentionOf(s) - r) < 0.001 ? ' selected' : '') + '>' + Math.round(r * 100) + '%' + (r === 0.9 ? ' (обычно)' : r < 0.9 ? ' (меньше повторений)' : ' (больше повторений)') + '</option>').join('') + '</select></label>' +
+      '<p class="muted small" style="margin-top:-4px">Слово показывается, когда вероятность его вспомнить падает до этого значения. Выше процент — повторений больше, но слова помнятся крепче. Алгоритм — FSRS: для каждого слова он учитывает, насколько прочно и насколько легко вы его помните.</p>' +
+      '<label>Максимальный интервал повторения, суток<input type="number" id="s-max" min="2" max="36500" value="' + s.maxDays + '"></label>' +
+      '<p class="muted small" style="margin-top:-4px">Дольше этого срока слово не откладывается, даже если вы его хорошо знаете. Слово, о котором сразу ответили «знаю», в дневной лимит новых не входит.</p>' +
       '<label class="check"><input type="checkbox" id="s-df"' + (s.dirs.f ? ' checked' : '') + '>Английский → русский</label>' +
       '<label class="check"><input type="checkbox" id="s-db"' + (s.dirs.b ? ' checked' : '') + '>Русский → английский</label>' +
-      '<p class="muted small" style="margin:0">Если включены оба направления, слово засчитывается, когда вы ответили «знаю» в обе стороны. Направление, в котором ошиблись, повторяется в этом же занятии. Была хоть одна ошибка — уровень слова не растёт.</p></div>' +
+      '<p class="muted small" style="margin:0">Если включены оба направления, слово засчитывается, когда вы ответили «знаю» в обе стороны. Направление, в котором ошиблись, повторяется в этом же занятии. Была хоть одна ошибка — слово считается забытым, и его прочность снижается.</p></div>' +
       '<div class="card"><h3>Произношение</h3><p class="muted small" style="margin-top:0">Настройки переносятся между устройствами. Сами голоса берутся из устройства, поэтому на телефоне и компьютере они могут отличаться: если выбранного голоса нет, подберётся подходящий.</p>' +
       (tts.supported ? '' : '<div class="note err">Этот браузер не умеет озвучивать текст.</div>') +
       '<label>Акцент<select id="s-accent"><option value="en-US">Американский</option><option value="en-GB">Британский</option></select></label>' +
@@ -702,7 +753,7 @@
       '<label class="check"><input type="checkbox" id="s-auto"' + (PR().autoSpeak ? ' checked' : '') + '>Произносить слово автоматически</label>' +
       '<button class="btn" data-act="speak" data-text="Hello! This is how I pronounce English words.">' + I.speaker + 'Проверить голос</button></div>' +
       '<div class="card" id="dataCard"></div>' +
-      '<div class="card"><h3>О приложении</h3><p class="muted small" style="margin:0">English Words · версия 2.1 · <a href="privacy.html">политика конфиденциальности</a></p></div>';
+      '<div class="card"><h3>О приложении</h3><p class="muted small" style="margin:0">English Words · версия 3.1 · <a href="privacy.html">политика конфиденциальности</a></p></div>';
     $('#s-accent').value = PR().accent;
     fillVoices();
     refreshData();
@@ -823,14 +874,14 @@
     toast('Словарь удалён');
   }
 
-  // Сброс прогресса: все слова словаря снова становятся новыми (уровень 0). Сами слова, примеры и файлы остаются.
+  // Сброс прогресса: все слова словаря снова становятся новыми. Сами слова, примеры и файлы остаются.
   function resetDict(id) {
     const d = core.get('dicts', id);
     if (!d || d.d) return;
     const ws = wordsOfDict(id);
     const started = ws.filter((w) => w.f || w.b);
     if (!started.length) { toast('В словаре «' + d.name + '» прогресса нет'); return; }
-    if (!window.confirm('Сбросить прогресс в словаре «' + d.name + '»? У ' + started.length + ' слов уровень изучения станет нулевым, и они будут изучаться заново. Сами слова останутся. Отменить это будет нельзя.')) return;
+    if (!window.confirm('Сбросить прогресс в словаре «' + d.name + '»? У ' + started.length + ' слов прогресс обнулится, и они будут изучаться заново. Сами слова останутся. Отменить это будет нельзя.')) return;
     const now = Date.now();
     for (const w of started) { delete w.f; delete w.b; w.u = now; }
     core.commit();
@@ -878,7 +929,7 @@
           t.ex = unionEx(t.ex, s.ex);
           t.fl = unionIds(t.fl, s.fl);
           if (!t.tr && s.tr) t.tr = s.tr;
-          { const sc = srs.cardOf(s), tc = srs.cardOf(t); if ((sc.lv > 0 || sc.pend) && sc.lv > tc.lv) { t.f = sc; delete t.b; } }
+          { const sc = srs.cardOf(s), tc = srs.cardOf(t); if (srs.started(sc) && sc.s > tc.s) { t.f = sc; delete t.b; } if (Array.isArray(s.h)) t.h = (t.h || []).concat(s.h).sort((x, y) => x[0] - y[0]); }
           t.u = now;
           core.tomb('words', s.id);
         }
@@ -1025,6 +1076,8 @@
     more: () => { wordsUI.limit += 80; renderWordList(); },
     'modal-close': () => closeModal(),
     'more-new': () => openMoreNew(),
+    'more-rev': () => openMoreRev(),
+    'mr-set': (el) => { const e = $('#mr-n'); if (e) e.value = el.dataset.n; },
     'mn-set': (el) => { const e = $('#mn-n'); if (e) e.value = el.dataset.n; },
     'viewer-close': () => closeViewer(),
     'viewer-bg': (el, e) => { if (e.target === el) closeViewer(); },
@@ -1076,6 +1129,7 @@
     if (id === 'wf') { e.preventDefault(); saveWord(false); }
     else if (id === 'dmf') { e.preventDefault(); createDict($('#dm-new').value); }
     else if (id === 'mnf') { e.preventDefault(); startMoreNew(); }
+    else if (id === 'mrf') { e.preventDefault(); startMoreRev(); }
     else if (id === 'dm-renf') { e.preventDefault(); renameDict(e.target.dataset.id, $('#dm-ren').value); }
   });
   document.addEventListener('input', (e) => {
@@ -1094,7 +1148,8 @@
     else if (id === 'mg-dst') { dm.dst = t.value; renderDm(); }
     else if (id === 'mg-pol') { dm.pol = t.value; renderDm(); }
     else if (id === 's-new') { const n = Math.max(0, Math.min(500, parseInt(t.value, 10) || 0)); t.value = n; core.setSettings({ newPerDay: n }); core.commit(); }
-    else if (id === 's-max') { const n = Math.max(2, Math.min(3650, parseInt(t.value, 10) || srs.DEFAULT_MAX_DAYS)); t.value = n; core.setSettings({ maxDays: n }); core.commit(); }
+    else if (id === 's-max') { const n = Math.max(2, Math.min(36500, parseInt(t.value, 10) || srs.DEFAULT_MAX_DAYS)); t.value = n; core.setSettings({ maxDays: n }); core.commit(); }
+    else if (id === 's-ret') { core.setSettings({ retention: srs.retentionOf({ retention: +t.value }) }); core.commit(); }
     else if (id === 's-df' || id === 's-db') {
       const f = $('#s-df').checked, b = $('#s-db').checked;
       if (!f && !b) { t.checked = true; toast('Нужно оставить хотя бы одно направление'); return; }

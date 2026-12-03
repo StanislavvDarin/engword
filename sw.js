@@ -1,9 +1,9 @@
 /* English Words — service worker.
    Сначала сеть (чтобы обновления доходили сразу), кэш — только запасной вариант без интернета. */
-const CACHE = 'engword-v13';
+const CACHE = 'engword-v15';
 const FILES = [
-  './', 'index.html', 'style.css?v=13', 'core.js?v=13', 'srs.js?v=13', 'csv.js?v=13', 'tts.js?v=13', 'drive.js?v=13', 'app.js?v=13',
-  'manifest.webmanifest?v=13', 'privacy.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
+  './', 'index.html', 'style.css?v=15', 'core.js?v=15', 'srs.js?v=15', 'csv.js?v=15', 'tts.js?v=15', 'drive.js?v=15', 'app.js?v=15',
+  'manifest.webmanifest?v=15', 'privacy.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
 ];
 
 self.addEventListener('install', (e) => {
